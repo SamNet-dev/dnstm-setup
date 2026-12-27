@@ -4,6 +4,17 @@
 
 Deploys [dnstm](https://github.com/net2share/dnstm) DNS tunnel servers with **Slipstream**, **DNSTT**, **NoizDNS**, and **VayDNS** protocols. Designed to help people in restricted regions stay connected to the free internet.
 
+<p align="center">
+  <a href="https://packetspan.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SamNet-dev/SamNet-dev/main/assets/packetspan-dark.png">
+      <img src="https://raw.githubusercontent.com/SamNet-dev/SamNet-dev/main/assets/packetspan-light.png" width="640" alt="PacketSpan: learn networking with free CCNA labs in your browser">
+    </picture>
+  </a>
+  <br>
+  <sub>From the maker of dnstm-setup: <a href="https://packetspan.com">packetspan.com</a> &nbsp;·&nbsp; <a href="https://packetspan.com/fa">نسخه فارسی</a></sub>
+</p>
+
 ---
 
 ## 📑 Table of Contents
