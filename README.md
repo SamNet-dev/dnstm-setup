@@ -19,7 +19,7 @@ Deploys [dnstm](https://github.com/net2share/dnstm) DNS tunnel servers with **Sl
 
 ## 📑 Table of Contents
 
-- [🆕 What's New in v1.4](#-whats-new-in-v14)
+- [🆕 What's New in v1.5](#-whats-new-in-v15)
 - [🔍 How DNS Tunneling Works](#-how-dns-tunneling-works)
 - [🏗️ Architecture](#️-architecture)
 - [📦 What Gets Installed](#-what-gets-installed)
@@ -47,7 +47,30 @@ Deploys [dnstm](https://github.com/net2share/dnstm) DNS tunnel servers with **Sl
 
 ---
 
-## 🆕 What's New in v1.4
+## 🆕 What's New in v1.5
+
+Version 1.5 is a rewrite that repairs the script and works with dnstm 0.8. **Already have a server? Run these two commands once:**
+
+```bash
+curl -fsSL -o dnstm-setup.sh https://raw.githubusercontent.com/SamNet-dev/dnstm-setup/master/dnstm-setup.sh
+sudo bash dnstm-setup.sh --update
+```
+
+They update the script and dnstm, keep your tunnels, keys and logins, and repair old settings.
+
+- **SOCKS tunnels work again** with dnstm 0.8 and later. Old hardening settings blocked its new SOCKS proxy.
+- **NoizDNS tunnels really run NoizDNS.** With newer dnstm versions they silently ran plain DNSTT.
+- **No more lockouts:** SSH accepts the usual number of keys again, and fail2ban never bans the address you set the server up from.
+- **No more full disks:** tunnel messages are limited and stay out of `/var/log/syslog`. `--cleanup` frees the space they used.
+- **`--harden` repairs** an existing setup: damaged programs, stopped services and outdated settings.
+- **`--diag` tells you how to fix** what it finds, and checks your DNS records and whether the internet reaches your server.
+- **`--uninstall` leaves nothing behind** and restores the DNS settings your server had before.
+- **`--update`, `--cleanup` and `--version`** are new commands, and `dnstm-setup` is installed as a command: `sudo dnstm-setup --manage`.
+- **Safer:** downloads are checked before they replace anything, passwords stay out of the process list, and a new 3x-ui panel can only be reached through SSH.
+- **Tested** on Ubuntu 22.04 and 24.04 and on Debian 12 and 13, with real traffic through every tunnel type.
+
+<details>
+<summary><b>What came with v1.4</b></summary>
 
 ### ⚡ VayDNS Tunnels (Optimized)
 
@@ -68,7 +91,7 @@ New optional feature to connect an existing **3x-ui panel** (or raw Xray) to a D
 - **4 protocols**: VLESS, Shadowsocks (chacha20-ietf-poly1305), VMess, Trojan
 - **Internal-only inbound** on `127.0.0.1` — not exposed to the internet, only reachable through the DNSTT tunnel
 - **Generates client configs** — SlipNet URL for the tunnel + client URI for Nekobox/v2rayNG
-- **Compatible with any V2Ray client** that supports proxy chaining (Nekobox, v2rayNG, Shadowrocket, Clash, etc.)
+- **Compatible with common V2Ray clients** (Nekobox, v2rayNG and others)
 
 ### Other Improvements
 
@@ -80,6 +103,8 @@ New optional feature to connect an existing **3x-ui panel** (or raw Xray) to a D
 - **`--remove-tunnel`** properly cleans up Xray, NoizDNS, and VayDNS service overrides
 - **Security hardening** — SQL injection prevention, cookie jar cleanup, restrictive file permissions, URL-safe base64 encoding
 - **Portable code** — no `grep -P` (Perl regex), no `python3` dependency, pure bash URL encoding
+
+</details>
 
 ---
 
@@ -117,10 +142,10 @@ Because the traffic looks like ordinary DNS resolution, it passes through filter
      v
   🔀 DNS Router (multiplexes port 53)
      |
-     +---> t.domain ---> Slipstream ---> microsocks (SOCKS5) ---> 🌐 Internet
+     +---> t.domain ---> Slipstream ---> SOCKS5 proxy ----------> 🌐 Internet
      |                    (QUIC + TLS)
      |
-     +---> d.domain ---> DNSTT --------> microsocks (SOCKS5) ---> 🌐 Internet
+     +---> d.domain ---> DNSTT --------> SOCKS5 proxy ----------> 🌐 Internet
      |                    (Noise + Curve25519)
      |
      +---> s.domain ---> Slipstream ---> SSH Tunnel ------------> 🌐 Internet
@@ -129,13 +154,13 @@ Because the traffic looks like ordinary DNS resolution, it passes through filter
      +---> ds.domain --> DNSTT --------> SSH Tunnel ------------> 🌐 Internet
      |                    (Noise + Curve25519) (port forwarding)
      |
-     +---> n.domain ---> NoizDNS ------> microsocks (SOCKS5) ---> 🌐 Internet
+     +---> n.domain ---> NoizDNS ------> SOCKS5 proxy ----------> 🌐 Internet
      |                    (DPI-resistant DNSTT fork)
      |
      +---> z.domain ---> NoizDNS ------> SSH Tunnel ------------> 🌐 Internet
      |                    (DPI-resistant)   (port forwarding)
      |
-     +---> v.domain ---> VayDNS -------> microsocks (SOCKS5) ---> 🌐 Internet
+     +---> v.domain ---> VayDNS -------> SOCKS5 proxy ----------> 🌐 Internet
      |                    (optimized DNSTT, KCP/smux)
      |
      +---> vz.domain --> VayDNS -------> SSH Tunnel ------------> 🌐 Internet
@@ -170,7 +195,7 @@ When someone queries `t.yourdomain.com`, the global DNS system follows this chai
 | 🔐 **DNSTT Server** | Classic DNS tunnel | Noise protocol with Curve25519 key pairs — Speed: **~42 KB/s** |
 | 🛡️ **NoizDNS Server** | DPI-resistant DNS tunnel | Modified DNSTT fork with enhanced query encoding to evade Deep Packet Inspection — Speed: **~42 KB/s** |
 | ⚡ **VayDNS Server** | Optimized DNS tunnel | DNSTT fork with KCP/smux sessions, auto-recovery, and leaner wire protocol — Speed: **~42 KB/s** |
-| 🧦 **microsocks** | SOCKS5 proxy | Lightweight proxy shared by all tunnels (port auto-assigned by dnstm) |
+| 🧦 **SOCKS5 proxy** | Built into dnstm | Shared by all SOCKS tunnels, only reachable on the server itself (port chosen by dnstm) |
 | 👤 **sshtun-user** | SSH user manager | *(Optional)* Creates restricted users that can only do port forwarding |
 
 ### 🚇 Eight Tunnel Types
@@ -201,19 +226,19 @@ When someone queries `t.yourdomain.com`, the global DNS system follows this chai
 Before running the script, you need:
 
 ### 1. 🖥️ A VPS (Virtual Private Server)
-- Running **Ubuntu** or **Debian** (tested on Ubuntu 20.04 / 22.04 / 24.04)
+- Running **Ubuntu** or **Debian** (tested on Ubuntu 22.04 / 24.04 and Debian 12 / 13)
 - Root access (SSH as root or sudo)
 - Public IPv4 address
-- Port 53 (UDP + TCP) open in any external firewall / hosting provider panel
+- Port 53 UDP open in any external firewall / hosting provider panel
 
 ### 2. 🌐 A Domain
 - Any domain works (cheap TLDs like `.live`, `.xyz` are fine)
-- The domain **must** use [Cloudflare DNS](https://cloudflare.com) (free plan) to manage records
+- [Cloudflare DNS](https://cloudflare.com) (free plan) is recommended: the script can create the records there for you. Any DNS provider that supports NS records for subdomains works
 - You can buy domains from Namecheap, Cloudflare Registrar, or any registrar
 
 ### 3. 📥 curl
 - Usually pre-installed on Ubuntu/Debian
-- If missing, the script will offer to install it for you
+- If missing, the script installs it for you
 
 ---
 
@@ -238,6 +263,14 @@ sudo bash dnstm-setup.sh --add-domain
 
 This creates a new set of tunnels on the same server with a different domain. If one domain gets blocked, the other still works.
 
+### Update an Existing Server
+
+```bash
+sudo bash dnstm-setup.sh --update
+```
+
+Updates the script, then dnstm and its tunnel servers. Tunnels, keys and logins stay the same.
+
 ---
 
 ## 📋 Setup Steps Explained
@@ -247,117 +280,103 @@ The wizard has **12 steps**. Here's what each one does:
 <details>
 <summary><b>Step 1 — ✅ Pre-flight Checks</b></summary>
 
-- Verifies you're running as root
-- Checks the OS is Ubuntu/Debian
-- Ensures `curl` is installed (offers to install if missing)
-- Auto-detects your server's public IP via `api.ipify.org`
+- Verifies you're running as root, on Ubuntu/Debian with systemd
+- Installs missing tools (`curl`, `jq`, `dig`)
+- Detects your server's public IPv4 address, and lets you correct it
 </details>
 
 <details>
 <summary><b>Step 2 — 🌐 Domain Configuration</b></summary>
 
 - Asks for your domain name (e.g. `example.com`)
-- Strips whitespace, `http://`, and trailing slashes automatically
-- Validates the domain contains at least one dot
+- Removes spaces, `http://` and trailing slashes automatically
+- Checks that it is a valid domain name
 </details>
 
 <details>
-<summary><b>Step 3 — 📝 DNS Records (Cloudflare)</b></summary>
+<summary><b>Step 3 — 📝 DNS Records</b></summary>
 
-- Shows you exactly which DNS records to create in Cloudflare
-- Displays a formatted box with all 9 records (1 A + 8 NS)
-- Explains why "DNS Only" (grey cloud) is required
-- Waits for your confirmation before proceeding
+- **Automatic:** paste a Cloudflare API token and the script creates all 9 records (1 A + 8 NS). It asks before it changes a record that exists, and does not save the token
+- **Manual:** shows exactly which records to create, and waits until you did
 </details>
 
 <details>
 <summary><b>Step 4 — 🔓 Free Port 53</b></summary>
 
-- Checks if anything is already using port 53
-- Detects `systemd-resolved` by both process name and `127.0.0.53` address
-- Offers to disable it and set DNS to `8.8.8.8` (Google DNS)
-- If dnstm is already on port 53 (re-run), skips this step
-- Verifies port 53 is actually free after changes
+- Checks which program uses port 53
+- If it is `systemd-resolved`, asks to turn off only its listener on port 53 (`DNSStubListener=no`). The server keeps the DNS servers it had
+- Saves the original settings, so `--uninstall` can restore them
+- If another program uses the port, tells you its name and stops
 </details>
 
 <details>
 <summary><b>Step 5 — 📥 Install dnstm</b></summary>
 
-- Downloads the dnstm binary from GitHub releases
-- Runs `dnstm install --mode multi` to set up multi-tunnel mode
-- If dnstm is already installed, asks if you want to re-install/update
-- Installs: tunnel binaries, system user, firewall rules, DNS Router, microsocks
+- Downloads dnstm from its GitHub releases and checks its checksum
+- Installs the tunnel servers, the DNS Router and the SOCKS proxy in multi-tunnel mode
+- If an older dnstm is installed, offers to update it. Tunnels and keys stay
 </details>
 
 <details>
-<summary><b>Step 6 — 🔍 Verify Port 53</b></summary>
+<summary><b>Step 6 — 🔥 Firewall</b></summary>
 
-- Confirms the DNS Router is listening on port 53
-- If not, attempts to start it
-- Opens port 53 TCP/UDP in ufw and iptables (if present)
-- Reminds you to check external firewalls (hosting provider panel)
+- Opens port 53 UDP in ufw, firewalld or iptables
+- Warns if the server has its own nftables rules that block it
+- Reminds you to check the firewall of your hosting provider
 </details>
 
 <details>
 <summary><b>Step 7 — 🚇 Create Tunnels</b></summary>
 
-- Asks for DNSTT MTU size (default 1232, range 512–1400) — useful for networks with packet size restrictions
-- Creates up to 8 tunnels using `dnstm tunnel add`:
+- Creates 8 tunnels using `dnstm tunnel add`:
   - `slip1` — Slipstream + SOCKS on `t.yourdomain.com`
   - `dnstt1` — DNSTT + SOCKS on `d.yourdomain.com`
   - `slip-ssh` — Slipstream + SSH on `s.yourdomain.com`
   - `dnstt-ssh` — DNSTT + SSH on `ds.yourdomain.com`
-  - `noiz1` — NoizDNS + SOCKS on `n.yourdomain.com` (if binary available)
-  - `noiz-ssh` — NoizDNS + SSH on `z.yourdomain.com` (if binary available)
-  - `vay1` — VayDNS + SOCKS on `v.yourdomain.com` (if binary available)
-  - `vay-ssh` — VayDNS + SSH on `vz.yourdomain.com` (if binary available)
-- Extracts and displays public keys for DNSTT, NoizDNS, and VayDNS
-- Handles "already exists" gracefully on re-runs
+  - `noiz1` — NoizDNS + SOCKS on `n.yourdomain.com`
+  - `noiz-ssh` — NoizDNS + SSH on `z.yourdomain.com`
+  - `vay1` — VayDNS + SOCKS on `v.yourdomain.com`
+  - `vay-ssh` — VayDNS + SSH on `vz.yourdomain.com`
+- Keeps tunnels that already exist, with their keys, when you run the setup again
+- For networks with packet size limits, start the setup with `--mtu <512-1400>` (default 1232)
 </details>
 
 <details>
 <summary><b>Step 8 — ▶️ Start Services</b></summary>
 
-- Starts the DNS Router
-- Starts all tunnels (up to 8)
-- Verifies NoizDNS and VayDNS tunnels started correctly (removes dead ones to protect the router)
-- Shows current tunnel status via `dnstm tunnel list`
-- Handles "already running" gracefully
+- Applies the service settings: limits, protection and less logging
+- Runs the NoizDNS tunnels with the NoizDNS server
+- Checks that the DNS Router and every tunnel really run
 </details>
 
 <details>
-<summary><b>Step 9 — 🧦 Verify SOCKS Proxy</b></summary>
+<summary><b>Step 9 — 🧦 SOCKS Proxy</b></summary>
 
-- **Asks if you want SOCKS5 authentication** — recommended for security
-  - If yes: prompts for username (default: `proxy`) and password
-  - Configures auth via `dnstm backend auth` (dnstm v0.6.8+)
-  - If no: proxy runs open (anyone who knows the domain can connect)
-- Checks if microsocks is running (process or systemd service)
-- Starts it if not running
-- Tests the SOCKS proxy by detecting the microsocks port and making a request through it
+- Asks if you want SOCKS5 authentication (recommended)
+  - If yes: asks for a username (default: `proxy`) and a password, or generates one
+  - If no: the proxy is open to anyone who knows a tunnel domain
+- Keeps the login that is set when you run the setup again
 </details>
 
 <details>
 <summary><b>Step 10 — 👤 SSH Tunnel User</b></summary>
 
-- **Required for SSH tunnels (s/ds) to work** — skipping means SSH tunnels won't function
-- Downloads `sshtun-user` tool if not installed
-- Configures SSH with security restrictions
-- Creates a restricted user that can only do SSH port forwarding
-- Asks for username (default: "tunnel") and password
-- Shows how to create one later if skipped
+- **Needed for the SSH tunnels** (`s`, `ds`, `z`, `vz`)
+- Downloads `sshtun-user` and sets up the SSH server for restricted users
+- Creates a user that can only forward ports: no shell, no commands
+- Makes sure fail2ban does not ban the address you are connected from
 </details>
 
 <details>
 <summary><b>Step 11 — 🧪 Verification Tests</b></summary>
 
-Runs 6 automated tests:
-1. **SOCKS proxy** — HTTP request through microsocks
-2. **Tunnel status** — Checks all tunnels are running
-3. **DNS Router** — Verifies router is active
-4. **Port 53** — Confirms dnstm is on port 53
-5. **DNS delegation** — End-to-end reachability via public resolvers
-6. **SSH readiness** — Verifies sshd is running and tunnel user was created
+Checks with real requests:
+1. **SOCKS proxy** — reaches the internet, and refuses requests without the password
+2. **Tunnels** — all of them run
+3. **DNS Router** — answers on port 53
+4. **SSH** — the server answers and the tunnel user exists
+5. **DNS records** — every subdomain points to this server
+6. **Internet** — public resolvers reach the server
 </details>
 
 <details>
@@ -365,7 +384,7 @@ Runs 6 automated tests:
 
 Displays everything you need:
 - Server IP and domain
-- All tunnel endpoints (up to 8)
+- All tunnel endpoints
 - DNSTT, NoizDNS, and VayDNS public keys
 - `dnst://` share URLs for dnstc CLI client
 - `slipnet://` deep-link URLs for SlipNet Android app (tap to import) — includes SOCKS credentials when auth is enabled
@@ -380,7 +399,7 @@ Displays everything you need:
 
 ## 🌍 DNS Records Guide
 
-Create these records in your **Cloudflare** dashboard:
+The setup can create these records for you with a Cloudflare API token. To create them by hand, add them in your **Cloudflare** dashboard:
 
 ### Record 1 — A Record (Address)
 
@@ -440,7 +459,7 @@ sudo bash dnstm-setup.sh --add-tunnel
 # 🔌 Connect existing Xray panel (3x-ui) via DNS tunnel
 sudo bash dnstm-setup.sh --add-xray
 
-# 🔒 Apply security hardening to all services
+# 🔒 Repair an existing setup and harden all services
 sudo bash dnstm-setup.sh --harden
 
 # ❌ Remove a specific tunnel (interactive picker)
@@ -457,8 +476,14 @@ sudo bash dnstm-setup.sh --status
 # 📈 Monitor tunnel usage (CPU, memory, connections, logs)
 sudo bash dnstm-setup.sh --monitor
 
-# 🔍 Run tunnel diagnostics (binaries, services, ports, config)
+# 🔍 Find out what does not work, and how to fix it
 sudo bash dnstm-setup.sh --diag
+
+# ⬆️ Update this script, dnstm and the tunnel servers
+sudo bash dnstm-setup.sh --update
+
+# 🧹 Free disk space used by logs
+sudo bash dnstm-setup.sh --cleanup
 
 # 🗑️ Remove ALL installed components (nuclear option)
 sudo bash dnstm-setup.sh --uninstall
@@ -468,7 +493,12 @@ bash dnstm-setup.sh --help
 
 # ℹ️ Show project information (no root needed)
 bash dnstm-setup.sh --about
+
+# 🏷️ Show the version (no root needed)
+bash dnstm-setup.sh --version
 ```
+
+> 💡 The setup also installs the script as a command. `sudo dnstm-setup --manage` then works from any folder.
 
 ---
 
@@ -502,7 +532,7 @@ Each topic gives deep explanations of how things work, why each step is needed, 
 
 ### 🤖 Android — SlipNet
 
-**SlipNet** supports both Slipstream and DNSTT tunnels.
+**SlipNet** supports all eight tunnel types.
 
 📥 **Download:** https://github.com/anonvector/SlipNet/releases
 
@@ -510,8 +540,8 @@ Each topic gives deep explanations of how things work, why each step is needed, 
 |---|---|
 | 🌐 **Domain** | Your tunnel subdomain (e.g. `t.yourdomain.com`) |
 | 🔍 **DNS Resolver** | Any public resolver (see below) |
-| 🔄 **Transport** | Slipstream (for t/s), DNSTT (for d/v/vz), or NoizDNS (for n/z) |
-| 🔑 **DNSTT Public Key** | The key shown in Step 7 (only for d tunnel) |
+| 🔄 **Transport** | Slipstream (for t/s), DNSTT (for d/ds/v/vz), or NoizDNS (for n/z) |
+| 🔑 **Public Key** | The key shown by `--status` (all tunnels except t and s) |
 
 ### 🍎 iOS — HTTP Injector
 
@@ -524,7 +554,7 @@ Each topic gives deep explanations of how things work, why each step is needed, 
 | 🔄 **Protocol** | DNS Tunnel (DNSTT) |
 | 🌐 **Domain** | `d.yourdomain.com` |
 | 🔍 **DNS Resolver** | Any public resolver (see below) |
-| 🔑 **DNSTT Public Key** | The key shown in Step 7 |
+| 🔑 **DNSTT Public Key** | The key of the `d` tunnel, shown by `--status` |
 
 > ⚠️ iOS users can only use the **DNSTT tunnel** (`d` subdomain). Slipstream tunnels (`t`/`s`) are Android-only via SlipNet.
 
@@ -615,11 +645,11 @@ dnstm tunnel start --tag slip1
 dnstm router stop
 dnstm router start
 
-# 🧪 Test the SOCKS proxy locally (check port with: ss -tlnp | grep microsocks)
+# 🧪 Test the SOCKS proxy locally (its address and login: dnstm backend status -t socks)
 # Without authentication:
-curl --socks5 127.0.0.1:<MICROSOCKS_PORT> https://api.ipify.org
+curl --socks5 127.0.0.1:<PORT> https://api.ipify.org
 # With SOCKS5 authentication:
-curl --socks5-basic --proxy socks5://127.0.0.1:<MICROSOCKS_PORT> --proxy-user user:pass https://api.ipify.org
+curl --socks5-basic --proxy socks5://127.0.0.1:<PORT> --proxy-user user:pass https://api.ipify.org
 ```
 
 ---
@@ -640,9 +670,10 @@ This opens an interactive menu:
 | **2** | **Add user** — create a new tunnel user (with password or auto-generated) |
 | **3** | **Change password** — update an existing user's password |
 | **4** | **Delete user** — remove a user (with confirmation) |
-| **0** | **Exit** |
+| **5** | **Show share links** — links with the login of one user |
+| **0** | **Back** |
 
-> **What are SSH tunnel users?** These are restricted system users that can only create SSH tunnels (SOCKS proxy, port forwarding) — they have no shell access and cannot run commands on your server. They're required for the SSH-based tunnels (`s` and `ds` subdomains).
+> **What are SSH tunnel users?** These are restricted system users that can only create SSH tunnels (SOCKS proxy, port forwarding) — they have no shell access and cannot run commands on your server. They're required for the SSH-based tunnels (`s`, `ds`, `z` and `vz` subdomains).
 
 If `sshtun-user` is not installed, the script will automatically download and configure it on first run.
 
@@ -650,16 +681,13 @@ If `sshtun-user` is not installed, the script will automatically download and co
 
 ## 🔐 SOCKS Proxy Authentication
 
-During setup (Step 9), the wizard asks whether to enable SOCKS5 authentication on the microsocks proxy. This controls access to the **SOCKS tunnels** (`t` and `d` subdomains).
+During setup (Step 9), the wizard asks whether to enable SOCKS5 authentication on the SOCKS proxy. This controls access to the **SOCKS tunnels** (`t`, `d`, `n` and `v` subdomains).
 
 ### With Authentication (Recommended)
 
-When enabled, microsocks requires a **username and password** for every SOCKS5 connection. This means:
+When enabled, the proxy requires a **username and password** for every SOCKS5 connection. This means:
 - Only clients with the correct credentials can use the tunnel
 - The `slipnet://` share URLs automatically include the credentials (clients auto-configure)
-- The `authMode` field in SlipNet is set to `1` (username/password)
-
-Authentication is configured via `dnstm backend auth` (requires dnstm v0.6.8+).
 
 ### Without Authentication
 
@@ -667,19 +695,14 @@ When disabled, the proxy is **open** — anyone who can resolve the DNS tunnel d
 
 ### Changing Auth After Setup
 
-To **add or change** authentication:
-
 ```bash
-sudo dnstm backend auth -t socks -u youruser -p yourpassword
+sudo bash dnstm-setup.sh --manage
+# Select option 6 → Configure SOCKS auth
 ```
 
-To **remove** authentication:
+Clients need a new share link afterwards. Show them with `--status`.
 
-```bash
-sudo dnstm backend auth -t socks --disable
-```
-
-> **Note:** When adding a backup domain with `--add-domain`, the script auto-detects existing SOCKS authentication via `dnstm backend status` and includes the credentials in the generated share URLs.
+> **Note:** When adding a backup domain with `--add-domain`, the script keeps the SOCKS login and includes it in the new share URLs.
 
 ---
 
@@ -687,7 +710,7 @@ sudo dnstm backend auth -t socks --disable
 
 > **Optional feature** — connect an existing Xray panel (3x-ui) to a DNSTT tunnel for modern proxy protocol support.
 
-If you already have a [3x-ui](https://github.com/mhsanaei/3x-ui) panel running on your server, this feature lets you route DNS tunnel traffic through Xray. Instead of the default microsocks (SOCKS5) backend, users get access to **VLESS, Shadowsocks, VMess, or Trojan** protocols — all tunneled through DNS.
+If you already have a [3x-ui](https://github.com/mhsanaei/3x-ui) panel running on your server, this feature lets you route DNS tunnel traffic through Xray. Instead of the default SOCKS5 backend, users get access to **VLESS, Shadowsocks, VMess, or Trojan** protocols — all tunneled through DNS.
 
 ### How It Works
 
@@ -750,7 +773,7 @@ sudo bash dnstm-setup.sh --manage
 3. **Reads/sets credentials** for the panel (or generates them for headless mode)
 4. **Creates a new inbound** on 127.0.0.1 (your chosen protocol: VLESS/SS/VMess/Trojan)
 5. **Creates a DNSTT tunnel** with subdomain `x.yourdomain.com`
-6. **Overrides the tunnel upstream** to point at the Xray inbound (instead of microsocks)
+6. **Connects the tunnel** to the Xray inbound (instead of the SOCKS proxy)
 7. **Generates** a SlipNet URL (for the tunnel) and a client URI (for the proxy protocol)
 
 ### Installation Modes
@@ -762,8 +785,16 @@ sudo bash dnstm-setup.sh --manage
 
 When installing 3x-ui, you choose:
 - **Admin username** (default: `admin`)
-- **Admin password** (default: `password`)
+- **Admin password** (leave blank to generate one)
 - **Panel web port** (default: `2053`)
+
+The new panel only answers on the server itself. Open it through SSH from your computer:
+
+```bash
+ssh -L 2053:127.0.0.1:2053 root@<server IP>
+```
+
+Then open the address that the script shows, for example `http://127.0.0.1:2053/<path>`.
 
 ### Required DNS Record
 
@@ -773,7 +804,7 @@ After running `--add-xray`, add this record in Cloudflare:
 |---|---|---|---|
 | **NS** | `x` | `ns.yourdomain.com` | OFF (grey cloud) |
 
-> This delegates `x.yourdomain.com` to your server, just like the other tunnel subdomains.
+> This delegates `x.yourdomain.com` to your server, just like the other tunnel subdomains. More Xray tunnels use `x2`, `x3` and so on.
 
 ### Removing an Xray Tunnel
 
@@ -781,7 +812,7 @@ After running `--add-xray`, add this record in Cloudflare:
 sudo bash dnstm-setup.sh --remove-tunnel xray1
 ```
 
-This removes the DNSTT tunnel, the systemd service override, and the tunnel config file. The Xray inbound itself is **not** removed automatically:
+This removes the DNSTT tunnel and its settings. The Xray inbound itself is **not** removed automatically:
 - **Panel mode (3x-ui):** Delete the inbound from the 3x-ui web dashboard
 - **Headless mode:** Edit `/usr/local/etc/xray/config.json` and remove the inbound entry manually
 
@@ -810,54 +841,26 @@ After running `--add-xray`, the script outputs two URLs:
 
 #### Step 2: Enable Proxy Only Mode in SlipNet
 
-1. In SlipNet, go to the imported profile's settings
-2. Enable **"Proxy Only Mode"**
-3. This exposes a local SOCKS proxy on `127.0.0.1:1080`
-4. SlipNet now acts as a pure tunnel — it does NOT proxy your traffic directly
+1. In SlipNet's settings, enable **"Proxy Only Mode"** and connect
+2. SlipNet now opens a local port that leads through the tunnel straight to the Xray inbound. It does NOT proxy your phone's traffic itself
+3. This port is **the proxy port of the SlipNet profile + 1**, so `127.0.0.1:1081` with the default profile port 1080
 
-#### Step 3: Add the Xray proxy in Nekobox (or v2rayNG)
+#### Step 3: Add the Xray link in Nekobox (or v2rayNG)
 
 1. Open **Nekobox** (or any V2Ray-compatible app)
 2. Tap **Add proxy** → **Import from clipboard**
 3. Paste the client URI (`vless://...`, `ss://...`, `vmess://...`, or `trojan://...`)
-4. The proxy config is created with `127.0.0.1` as the address and the Xray inbound port
+4. The link already points to `127.0.0.1:1081`. No proxy chain is needed. If you changed the proxy port in SlipNet, change the port here to match
 
-#### Step 4: Chain Nekobox through SlipNet
+#### Step 4: Exclude SlipNet from Nekobox
 
-1. In Nekobox, go to the proxy settings
-2. Set **Outbound proxy** (or "chain") to use `SOCKS5` at `127.0.0.1:1080`
-3. This routes all Nekobox traffic through SlipNet's DNSTT tunnel
-
-#### Step 5: Enable UDP over TCP
-
-1. In both SlipNet and Nekobox, find the **UDP over TCP** option
-2. Enable it in both apps
-3. This wraps UDP traffic (DNS, etc.) into TCP before entering the tunnel, improving stability
-
-#### Step 6: Bypass SlipNet from Nekobox routing
-
-1. In Nekobox, go to **Route settings** → **App routing**
-2. Add **SlipNet** to the bypass/direct list
+1. In Nekobox, open the per-app proxy settings
+2. Exclude **SlipNet** from the VPN
 3. This prevents a routing loop (Nekobox trying to send SlipNet's own traffic through SlipNet)
 
-#### Compatible Client Apps
+Then connect SlipNet first and Nekobox second.
 
-Any V2Ray/Xray-compatible app that supports proxy chaining works:
-
-| Platform | App | Proxy Chain Support |
-|---|---|---|
-| Android | **Nekobox** | Yes |
-| Android | **v2rayNG** | Yes (custom routing) |
-| Android | **Hiddify** | Yes |
-| Android | **Clash Meta** | Yes |
-| iOS | **Shadowrocket** | Yes |
-| iOS | **Stash** | Yes |
-| iOS | **V2Box** | Yes |
-| Desktop | **Nekoray** | Yes |
-| Desktop | **v2rayN** | Yes |
-| Desktop | **Clash Verge** | Yes |
-
-> **Note:** The generated client URIs (`vless://`, `ss://`, `vmess://`, `trojan://`) use standard formats compatible with all these apps. The address in the URI is `127.0.0.1` because the client connects through the DNSTT tunnel, not directly to the server.
+> **Note:** The address in the link is `127.0.0.1` because the client connects through the DNSTT tunnel, not directly to the server.
 
 </details>
 
@@ -872,24 +875,17 @@ sudo bash dnstm-setup.sh --uninstall
 ```
 
 **Removes:**
-- ✅ All dnstm tunnels and the DNS Router
-- ✅ dnstm binary and `/etc/dnstm` configuration (including Xray tunnel configs)
-- ✅ sshtun-user binary (if installed)
-- ✅ microsocks service
-- ✅ Xray and NoizDNS systemd service overrides
-- ✅ NoizDNS server binary
+- ✅ All tunnels with their keys, the DNS Router and the SOCKS proxy
+- ✅ dnstm, the tunnel servers and `/etc/dnstm`
+- ✅ SSH tunnel users and their SSH server settings
+- ✅ All service, log and firewall-ban settings of this script
 
-**Not removed** (must be done manually):
-- ⚠️ Xray/3x-ui panel — only DNSTT tunnel configs are cleaned up, the panel is untouched
-- ⚠️ Xray inbounds created via `--add-xray` — remove them from the 3x-ui dashboard
-- ⚠️ DNS records in Cloudflare — delete them from your dashboard
-- ⚠️ systemd-resolved — re-enable with:
-  ```bash
-  chattr -i /etc/resolv.conf 2>/dev/null
-  rm /etc/resolv.conf && ln -s ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-  systemctl unmask systemd-resolved.socket systemd-resolved.service
-  systemctl enable systemd-resolved && systemctl start systemd-resolved
-  ```
+**Restores** the DNS settings your server had before the setup (`systemd-resolved`, `/etc/resolv.conf`).
+
+**Not removed:**
+- ⚠️ Xray/3x-ui and the inbounds created via `--add-xray` — delete them in the 3x-ui dashboard
+- ⚠️ DNS records — delete them at your DNS provider
+- ⚠️ Packages that were installed (`jq`, `fail2ban`)
 
 ---
 
@@ -903,55 +899,42 @@ If you prefer to set things up manually step by step (without this script), foll
 
 ## 🔧 Troubleshooting
 
-<details>
-<summary><b>🔴 Port 53 is still in use after disabling systemd-resolved</b></summary>
+**Start with these two commands.** The first finds the problem and says how to fix it, the second repairs the setup:
 
 ```bash
-# Check what's using port 53
-ss -ulnp | grep -E ':53\b'
+sudo bash dnstm-setup.sh --diag
+sudo bash dnstm-setup.sh --harden
+```
 
-# If systemd-resolved is still there, force it (stop socket too!)
-systemctl stop systemd-resolved.socket systemd-resolved.service
-systemctl disable systemd-resolved.socket systemd-resolved.service
-systemctl mask systemd-resolved.socket systemd-resolved.service
-pkill -9 systemd-resolve
-# Fix resolv.conf (remove symlink, write real file, lock it)
-chattr -i /etc/resolv.conf 2>/dev/null; rm -f /etc/resolv.conf
-echo "nameserver 8.8.8.8" > /etc/resolv.conf
-chattr +i /etc/resolv.conf
+<details>
+<summary><b>🔴 Tunnels stopped working after an update of dnstm</b></summary>
+
+Versions of this script before 1.5 wrote settings that do not fit dnstm 0.8. Update the script; it repairs them:
+
+```bash
+sudo bash dnstm-setup.sh --update
+sudo bash dnstm-setup.sh --harden
 ```
 </details>
 
 <details>
-<summary><b>🔴 Tunnels not starting</b></summary>
+<summary><b>🔴 Port 53 is used by another program</b></summary>
 
 ```bash
-# Check tunnel status
-dnstm tunnel list
+# See which program it is
+ss -ulnp | grep -E ':53\b'
+```
 
-# Check logs for errors
+The setup handles `systemd-resolved` itself. Stop any other DNS server (for example `dnsmasq` or `bind9`) with `systemctl disable --now <name>`, then run the setup again.
+</details>
+
+<details>
+<summary><b>🔴 A tunnel is not running</b></summary>
+
+```bash
+dnstm tunnel list
 dnstm tunnel logs --tag slip1
 dnstm router logs
-
-# Try restarting
-dnstm router stop
-dnstm router start
-dnstm tunnel start --tag slip1
-```
-</details>
-
-<details>
-<summary><b>🔴 SOCKS proxy not responding</b></summary>
-
-```bash
-# Check if microsocks is running
-systemctl status microsocks
-
-# Restart it
-systemctl restart microsocks
-
-# Test locally (check port with: ss -tlnp | grep microsocks)
-curl --socks5 127.0.0.1:<MICROSOCKS_PORT> https://api.ipify.org
 ```
 </details>
 
@@ -961,17 +944,25 @@ curl --socks5 127.0.0.1:<MICROSOCKS_PORT> https://api.ipify.org
 - Make sure the A record name is exactly `ns` (not `tns`, not `ns1`)
 - Make sure the A record proxy is **OFF** (grey cloud ⚪, not orange 🟠)
 - NS record values must be `ns.yourdomain.com` (not an IP address)
-- Wait 5–10 minutes for DNS propagation after creating records
-- Test with: `dig NS t.yourdomain.com` — should show `ns.yourdomain.com`
+- Wait 5–10 minutes after creating records
+- `--diag` asks the name servers of your domain directly. A plain `dig NS t.yourdomain.com` often shows nothing even if all is right, because the tunnel server does not answer such questions
 </details>
 
 <details>
 <summary><b>🔴 SlipNet can't connect</b></summary>
 
 - Try different DNS resolvers (`8.8.8.8`, `1.1.1.1`, `9.9.9.9`)
-- Make sure you selected the correct transport (Slipstream for t/s, DNSTT for d)
-- For DNSTT, verify the public key matches the one shown during setup
-- Check that port 53 UDP and TCP are open in your hosting provider's firewall panel
+- Import the share link from `--status` again; it has the right type and key
+- If it connects but no data arrives, try a lower MTU: `--manage`, option 9
+- Check that port 53 UDP is open in your hosting provider's firewall panel
+</details>
+
+<details>
+<summary><b>🔴 The disk is full</b></summary>
+
+```bash
+sudo bash dnstm-setup.sh --cleanup
+```
 </details>
 
 ---
@@ -1047,6 +1038,17 @@ Made By **SamNet Technologies** — Saman
 
 ابزار نصب تعاملی (Interactive) برای راه‌اندازی سرور تانل DNS جهت دسترسی به اینترنت آزاد. این اسکریپت تمام مراحل نصب و پیکربندی را به صورت خودکار انجام می‌دهد.
 
+> 🆕 **نسخه ۱.۵ منتشر شد.** اگر قبلاً سرور راه انداخته‌اید، یک بار دو دستور زیر را اجرا کنید. تانل‌ها، کلیدها و رمزها حفظ می‌شوند و مشکلات نسخه‌های قبلی (مثل کار نکردن تانل‌های SOCKS با dnstm جدید) برطرف می‌شود.
+
+</div>
+
+```bash
+curl -fsSL -o dnstm-setup.sh https://raw.githubusercontent.com/SamNet-dev/dnstm-setup/master/dnstm-setup.sh
+sudo bash dnstm-setup.sh --update
+```
+
+<div dir="rtl">
+
 ---
 
 ## 🔍 تانل DNS چیست؟
@@ -1082,12 +1084,14 @@ Made By **SamNet Technologies** — Saman
      v
   🔀 DNS Router (مالتی‌پلکسر)
      |
-     +---> t.domain  ---> Slipstream ---> microsocks (SOCKS5) ---> 🌐 اینترنت
-     +---> d.domain  ---> DNSTT --------> microsocks (SOCKS5) ---> 🌐 اینترنت
-     +---> n.domain  ---> NoizDNS ------> microsocks (SOCKS5) ---> 🌐 اینترنت (مقاوم DPI)
+     +---> t.domain  ---> Slipstream ---> SOCKS5 proxy ----------> 🌐 اینترنت
+     +---> d.domain  ---> DNSTT --------> SOCKS5 proxy ----------> 🌐 اینترنت
+     +---> n.domain  ---> NoizDNS ------> SOCKS5 proxy ----------> 🌐 اینترنت (مقاوم DPI)
+     +---> v.domain  ---> VayDNS -------> SOCKS5 proxy ----------> 🌐 اینترنت (بهینه)
      +---> s.domain  ---> Slip+SSH -----> تانل SSH --------------> 🌐 اینترنت
      +---> ds.domain --> DNSTT+SSH ----> تانل SSH --------------> 🌐 اینترنت
      +---> z.domain  ---> NoizDNS+SSH --> تانل SSH --------------> 🌐 اینترنت (مقاوم DPI)
+     +---> vz.domain ---> VayDNS+SSH ---> تانل SSH --------------> 🌐 اینترنت (بهینه)
      +---> x.domain  ---> DNSTT --------> Xray (VLESS/SS/VMess/Trojan) -> 🌐 اینترنت
                           (اختیاری، با --add-xray)
 ```
@@ -1099,19 +1103,19 @@ Made By **SamNet Technologies** — Saman
 ## ✅ پیش‌نیازها
 
 ### 1. 🖥️ سرور (VPS)
-- سیستم‌عامل **Ubuntu** یا **Debian**
+- سیستم‌عامل **Ubuntu** یا **Debian** (تست شده روی Ubuntu 22.04 / 24.04 و Debian 12 / 13)
 - دسترسی root (SSH به عنوان root)
 - آدرس IP عمومی (IPv4)
-- پورت 53 (UDP و TCP) در فایروال باز باشد
+- پورت 53 (UDP) در فایروال باز باشد
 
 ### 2. 🌐 دامنه
 - هر دامنه‌ای قابل استفاده است (دامنه‌های ارزان مثل `.live`، `.xyz` کافی هستند)
-- دامنه **باید** از [Cloudflare DNS](https://cloudflare.com) استفاده کند (پلن رایگان)
+- استفاده از [Cloudflare DNS](https://cloudflare.com) (پلن رایگان) پیشنهاد می‌شود، چون اسکریپت می‌تواند رکوردها را خودش آنجا بسازد. هر سرویس DNS که رکورد NS برای ساب‌دامین داشته باشد هم کار می‌کند
 - می‌توانید دامنه را از Namecheap یا هر ثبت‌کننده‌ای بخرید
 
 ### 3. 📥 curl
 - معمولاً روی Ubuntu/Debian نصب است
-- اگر نصب نباشد، اسکریپت پیشنهاد نصب خودکار می‌دهد
+- اگر نصب نباشد، اسکریپت خودش آن را نصب می‌کند
 
 ---
 
@@ -1160,7 +1164,7 @@ sudo bash dnstm-setup.sh --users
 
 ## 🌍 تنظیمات DNS در Cloudflare
 
-این رکوردها را در داشبورد Cloudflare ایجاد کنید:
+اسکریپت می‌تواند این رکوردها را با API Token کلادفلر خودکار بسازد. اگر می‌خواهید دستی بسازید، این‌ها را در داشبورد Cloudflare ایجاد کنید:
 
 ### رکورد 1 — A Record
 
@@ -1171,16 +1175,18 @@ sudo bash dnstm-setup.sh --users
 | IPv4 | آدرس IP سرور شما |
 | Proxy | **DNS Only** (ابر خاکستری ⚪ — نه نارنجی 🟠!) |
 
-### رکوردهای 2 تا 7 — NS Record
+### رکوردهای 2 تا 9 — NS Record
 
 | Type | Name | Target | تانل |
 |---|---|---|---|
 | `NS` | `t` | `ns.yourdomain.com` | Slipstream + SOCKS |
 | `NS` | `d` | `ns.yourdomain.com` | DNSTT + SOCKS |
 | `NS` | `n` | `ns.yourdomain.com` | NoizDNS + SOCKS (مقاوم DPI) |
+| `NS` | `v` | `ns.yourdomain.com` | VayDNS + SOCKS (بهینه) |
 | `NS` | `s` | `ns.yourdomain.com` | Slipstream + SSH |
 | `NS` | `ds` | `ns.yourdomain.com` | DNSTT + SSH |
 | `NS` | `z` | `ns.yourdomain.com` | NoizDNS + SSH (مقاوم DPI) |
+| `NS` | `vz` | `ns.yourdomain.com` | VayDNS + SSH (بهینه) |
 
 ### ⚠️ اشتباهات رایج
 
@@ -1197,31 +1203,33 @@ sudo bash dnstm-setup.sh --users
 
 اسکریپت شامل **۱۲ مرحله** است:
 
-1. ✅ **بررسی‌های اولیه** — root بودن، سیستم‌عامل، curl، شناسایی IP سرور
+1. ✅ **بررسی‌های اولیه** — root بودن، سیستم‌عامل، نصب ابزارهای لازم، شناسایی IP سرور
 2. 🌐 **پیکربندی دامنه** — وارد کردن نام دامنه
-3. 📝 **رکوردهای DNS** — نمایش رکوردهای مورد نیاز و تأیید ایجاد آنها
-4. 🔓 **آزادسازی پورت 53** — غیرفعال کردن systemd-resolved در صورت نیاز
-5. 📥 **نصب dnstm** — دانلود و نصب مدیر تانل DNS
-6. 🔍 **بررسی پورت 53** — تأیید اینکه DNS Router روی پورت 53 گوش می‌دهد
-7. 🚇 **ایجاد تانل‌ها** — تنظیم MTU و ساخت ۴ تانل (Slipstream+SOCKS، DNSTT+SOCKS، Slipstream+SSH، DNSTT+SSH)
+3. 📝 **رکوردهای DNS** — ساخت خودکار با API Token کلادفلر، یا نمایش رکوردها برای ساخت دستی
+4. 🔓 **آزادسازی پورت 53** — فقط بخش پورت 53 سرویس systemd-resolved خاموش می‌شود و تنظیمات DNS سرور حفظ می‌شود
+5. 📥 **نصب dnstm** — دانلود و نصب مدیر تانل DNS، یا به‌روزرسانی نسخه قدیمی
+6. 🔥 **فایروال** — باز کردن پورت 53 (UDP)
+7. 🚇 **ایجاد تانل‌ها** — ساخت ۸ تانل؛ تانل‌های موجود با کلیدهایشان حفظ می‌شوند
 8. ▶️ **شروع سرویس‌ها** — راه‌اندازی روتر و تمام تانل‌ها
-9. 🧦 **بررسی پروکسی SOCKS** — انتخاب فعال‌سازی احراز هویت SOCKS5 (نام کاربری/رمز عبور)، تست microsocks (تشخیص خودکار پورت)
+9. 🧦 **پروکسی SOCKS** — انتخاب نام کاربری و رمز عبور (پیشنهادی)
 10. 👤 **کاربر SSH** — ایجاد کاربر محدود برای تانل SSH (بدون آن تانل‌های SSH کار نمی‌کنند)
-11. 🧪 **تست‌های نهایی** — ۶ تست خودکار برای تأیید عملکرد
-12. 📊 **خلاصه** — نمایش تمام اطلاعات اتصال، اطلاعات احراز هویت SOCKS، لینک‌های dnst:// (برای dnstc) و slipnet:// (برای اپ SlipNet)
+11. 🧪 **تست‌های نهایی** — پروکسی، تانل‌ها، روتر، SSH، رکوردهای DNS و دسترسی از اینترنت
+12. 📊 **خلاصه** — نمایش تمام اطلاعات اتصال و لینک‌های dnst:// (برای dnstc) و slipnet:// (برای اپ SlipNet)
 
 ---
 
-## 🚇 شش نوع تانل
+## 🚇 هشت نوع تانل
 
 | تانل | ساب‌دامین | پروتکل | سرعت | توضیح |
 |---|---|---|---|---|
 | ⚡ **Slipstream + SOCKS** | `t` | QUIC + TLS | ~63 KB/s | سریع‌ترین — پیشنهادی برای اکثر کاربران |
 | 🔐 **DNSTT + SOCKS** | `d` | Noise + Curve25519 | ~42 KB/s | جایگزین اگر Slipstream مسدود شود |
 | 🛡️ **NoizDNS + SOCKS** | `n` | NoizDNS (مقاوم DPI) | ~42 KB/s | بهترین برای محیط‌های سانسور شدید |
+| ⚡ **VayDNS + SOCKS** | `v` | VayDNS (بهینه) | ~42 KB/s | نسخه بهینه DNSTT با بازیابی خودکار |
 | 🔑 **Slipstream + SSH** | `s` | QUIC + TLS + SSH | ~60 KB/s | نیاز به نام کاربری و رمز عبور |
 | 🔑 **DNSTT + SSH** | `ds` | Noise + Curve25519 + SSH | ~40 KB/s | جایگزین SSH اگر Slipstream مسدود شود |
 | 🛡️ **NoizDNS + SSH** | `z` | NoizDNS + SSH (مقاوم DPI) | ~40 KB/s | تانل SSH مقاوم در برابر DPI |
+| ⚡ **VayDNS + SSH** | `vz` | VayDNS + SSH (بهینه) | ~40 KB/s | تانل SSH بهینه با بازیابی خودکار |
 
 > 🧦 **بک‌اند SOCKS:** امکان فعال‌سازی احراز هویت SOCKS5 با نام کاربری و رمز عبور. بدون احراز هویت، هر کسی که دامنه را بداند می‌تواند وصل شود.
 >
@@ -1233,7 +1241,7 @@ sudo bash dnstm-setup.sh --users
 
 ### 🤖 اندروید — SlipNet
 
-**SlipNet** از هر دو پروتکل Slipstream و DNSTT پشتیبانی می‌کند.
+**SlipNet** از هر هشت نوع تانل پشتیبانی می‌کند.
 
 📥 **دانلود:** https://github.com/anonvector/SlipNet/releases
 
@@ -1241,8 +1249,8 @@ sudo bash dnstm-setup.sh --users
 |---|---|
 | 🌐 **Domain** | ساب‌دامین تانل (مثلاً `t.yourdomain.com`) |
 | 🔍 **DNS Resolver** | یکی از resolverهای عمومی (جدول زیر) |
-| 🔄 **Transport** | Slipstream (برای t/s) یا DNSTT (برای d) |
-| 🔑 **DNSTT Public Key** | کلید نمایش داده شده در مرحله ۷ (فقط برای تانل d) |
+| 🔄 **Transport** | Slipstream (برای t/s)، DNSTT (برای d/ds/v/vz) یا NoizDNS (برای n/z) |
+| 🔑 **Public Key** | کلیدی که `--status` نشان می‌دهد (برای همه تانل‌ها به جز t و s) |
 
 ### 🍎 iOS — HTTP Injector
 
@@ -1255,7 +1263,7 @@ sudo bash dnstm-setup.sh --users
 | 🔄 **Protocol** | DNS Tunnel (DNSTT) |
 | 🌐 **Domain** | `d.yourdomain.com` |
 | 🔍 **DNS Resolver** | یکی از resolverهای عمومی (جدول زیر) |
-| 🔑 **DNSTT Public Key** | کلید نمایش داده شده در مرحله ۷ |
+| 🔑 **DNSTT Public Key** | کلید تانل `d` که `--status` نشان می‌دهد |
 
 > ⚠️ کاربران iOS فقط می‌توانند از **تانل DNSTT** (ساب‌دامین `d`) استفاده کنند. تانل‌های Slipstream (`t`/`s`) فقط روی اندروید با SlipNet کار می‌کنند.
 
@@ -1319,6 +1327,18 @@ sudo bash dnstm-setup.sh --add-xray
 sudo bash dnstm-setup.sh --remove-tunnel
 sudo bash dnstm-setup.sh --remove-tunnel slip1
 
+# 🔍 پیدا کردن مشکل و راه حل آن
+sudo bash dnstm-setup.sh --diag
+
+# 🔒 تعمیر و ایمن‌سازی سرویس‌ها
+sudo bash dnstm-setup.sh --harden
+
+# ⬆️ به‌روزرسانی اسکریپت و dnstm
+sudo bash dnstm-setup.sh --update
+
+# 🧹 آزاد کردن فضای دیسک که لاگ‌ها گرفته‌اند
+sudo bash dnstm-setup.sh --cleanup
+
 # 📋 نمایش تمام تانل‌ها و وضعیت آنها
 dnstm tunnel list
 
@@ -1347,11 +1367,11 @@ dnstm tunnel start --tag slip1
 dnstm router stop
 dnstm router start
 
-# 🧪 تست پروکسی SOCKS (بررسی پورت: ss -tlnp | grep microsocks)
+# 🧪 تست پروکسی SOCKS (آدرس و رمز: dnstm backend status -t socks)
 # بدون احراز هویت:
-curl --socks5 127.0.0.1:<MICROSOCKS_PORT> https://api.ipify.org
+curl --socks5 127.0.0.1:<PORT> https://api.ipify.org
 # با احراز هویت SOCKS5:
-curl --socks5-basic --proxy socks5://127.0.0.1:<MICROSOCKS_PORT> --proxy-user user:pass https://api.ipify.org
+curl --socks5-basic --proxy socks5://127.0.0.1:<PORT> --proxy-user user:pass https://api.ipify.org
 ```
 
 <div dir="rtl">
@@ -1378,9 +1398,10 @@ sudo bash dnstm-setup.sh --users
 | **2** | **افزودن کاربر** — ساخت کاربر جدید (با رمز دستی یا خودکار) |
 | **3** | **تغییر رمز** — بروزرسانی رمز عبور یک کاربر |
 | **4** | **حذف کاربر** — حذف کاربر (با تأیید) |
-| **0** | **خروج** |
+| **5** | **لینک‌های اشتراک‌گذاری** — لینک‌ها با رمز یک کاربر |
+| **0** | **بازگشت** |
 
-> **کاربران تانل SSH چی هستن؟** کاربران محدود سیستمی هستن که فقط می‌تونن تانل SSH بزنن (پروکسی SOCKS، فوروارد پورت) — دسترسی shell ندارن و نمی‌تونن روی سرور شما دستوری اجرا کنن. برای تانل‌های SSH (ساب‌دامین‌های `s` و `ds`) لازمن.
+> **کاربران تانل SSH چی هستن؟** کاربران محدود سیستمی هستن که فقط می‌تونن تانل SSH بزنن (پروکسی SOCKS، فوروارد پورت) — دسترسی shell ندارن و نمی‌تونن روی سرور شما دستوری اجرا کنن. برای تانل‌های SSH (ساب‌دامین‌های `s`، `ds`، `z` و `vz`) لازمن.
 
 اگر `sshtun-user` نصب نباشد، اسکریپت خودکار آن را دانلود و تنظیم می‌کند.
 
@@ -1388,18 +1409,26 @@ sudo bash dnstm-setup.sh --users
 
 ## 🔧 عیب‌یابی
 
-### 🔴 پورت 53 همچنان در استفاده است
+**اول این دو دستور را اجرا کنید.** اولی مشکل را پیدا می‌کند و راه حل را می‌گوید، دومی تنظیمات را تعمیر می‌کند:
+
+</div>
+
+```bash
+sudo bash dnstm-setup.sh --diag
+sudo bash dnstm-setup.sh --harden
+```
+
+<div dir="rtl">
+
+### 🔴 برنامه دیگری از پورت 53 استفاده می‌کند
+
+اسکریپت خودش `systemd-resolved` را مدیریت می‌کند. اگر برنامه دیگری (مثل `dnsmasq` یا `bind9`) پورت را گرفته، آن را متوقف کنید و نصب را دوباره اجرا کنید:
 
 </div>
 
 ```bash
 ss -ulnp | grep -E ':53\b'
-systemctl stop systemd-resolved.socket systemd-resolved.service
-systemctl mask systemd-resolved.socket systemd-resolved.service
-pkill -9 systemd-resolve
-chattr -i /etc/resolv.conf 2>/dev/null; rm -f /etc/resolv.conf
-echo "nameserver 8.8.8.8" > /etc/resolv.conf
-chattr +i /etc/resolv.conf
+systemctl disable --now dnsmasq
 ```
 
 <div dir="rtl">
@@ -1418,9 +1447,9 @@ dnstm router logs
 
 ### 🔴 SlipNet وصل نمی‌شود
 - DNS resolverهای مختلف را امتحان کنید
-- مطمئن شوید Transport صحیح انتخاب شده (Slipstream برای t/s، DNSTT برای d)
-- برای DNSTT، کلید عمومی را بررسی کنید
-- پورت 53 (UDP و TCP) باید در فایروال هاستینگ باز باشد
+- لینک اشتراک‌گذاری را از `--status` دوباره وارد کنید؛ نوع تانل و کلید درست در آن هست
+- اگر وصل می‌شود ولی دیتا رد نمی‌شود، MTU کمتر را امتحان کنید: `--manage` و بعد گزینه ۹
+- پورت 53 (UDP) باید در فایروال هاستینگ باز باشد
 
 ---
 
@@ -1434,24 +1463,12 @@ sudo bash dnstm-setup.sh --uninstall
 
 <div dir="rtl">
 
-این دستور تمام اجزا (تانل‌ها، روتر، dnstm، microsocks، sshtun-user، تنظیمات Xray) را حذف می‌کند.
+این دستور تمام اجزا (تانل‌ها و کلیدها، روتر، dnstm، پروکسی SOCKS، کاربران تانل SSH و تنظیمات اسکریپت) را حذف می‌کند و تنظیمات DNS قبلی سرور را برمی‌گرداند.
 
-**حذف نمی‌شود (دستی انجام دهید):**
-- ⚠️ پنل Xray/3x-ui — فقط تنظیمات تانل DNS حذف می‌شوند، خود پنل باقی می‌ماند
-- ⚠️ اینباندهای ساخته شده با `--add-xray` — از داشبورد 3x-ui حذف کنید
-- ⚠️ رکوردهای DNS در Cloudflare — از داشبورد حذف کنید
-- ⚠️ systemd-resolved — برای فعال‌سازی مجدد:
-
-</div>
-
-```bash
-chattr -i /etc/resolv.conf 2>/dev/null
-rm /etc/resolv.conf && ln -s ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
-systemctl unmask systemd-resolved.socket systemd-resolved.service
-systemctl enable systemd-resolved && systemctl start systemd-resolved
-```
-
-<div dir="rtl">
+**حذف نمی‌شود:**
+- ⚠️ پنل Xray/3x-ui و اینباندهای ساخته شده با `--add-xray` — از داشبورد 3x-ui حذف کنید
+- ⚠️ رکوردهای DNS — از سرویس DNS خود حذف کنید
+- ⚠️ بسته‌های نصب شده (`jq` و `fail2ban`)
 
 ---
 

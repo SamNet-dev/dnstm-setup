@@ -25,7 +25,7 @@ Phone (SlipNet + Nekobox)
   │                                 → Free internet
   │
   └── Nekobox       → speaks the Xray protocol (VLESS/SS/VMess/Trojan)
-        └── chained through SlipNet's SOCKS proxy
+        └── connects to the local port that SlipNet opens (127.0.0.1:1081)
 ```
 
 ---
@@ -81,7 +81,15 @@ The script auto-detects 3x-ui (native or Docker). If not found, it offers two op
 1. **Full panel (3x-ui)** — web dashboard, user management, traffic stats
 2. **Headless (Xray only)** — no web panel, lightweight, config-based
 
-If you choose the full panel, you'll set an admin username, password, and panel port.
+If you choose the full panel, you'll set an admin username, password, and panel port. The new panel only answers on the server itself, because it has no HTTPS certificate. Open it through SSH from your computer:
+
+```bash
+ssh -L 2053:127.0.0.1:2053 root@<server IP>
+```
+
+Then open the address that the script shows, for example `http://127.0.0.1:2053/<path>`.
+
+If a 3x-ui panel already runs on the server, the script adds the inbound to it and changes nothing else. In Docker, the container needs `network_mode: host`.
 
 ### Step 3: Choose protocol
 
@@ -97,7 +105,7 @@ If you choose the full panel, you'll set an admin username, password, and panel 
 The script automatically:
 
 1. Creates a new inbound on `127.0.0.1` — **not accessible from the internet**, only reachable through the DNS tunnel
-2. Creates a DNSTT tunnel for subdomain `x`
+2. Creates a DNSTT tunnel for subdomain `x` (`x2`, `x3` and so on for more Xray tunnels)
 3. Connects the tunnel to the Xray inbound
 
 ### Step 5: Get your links
@@ -117,7 +125,7 @@ Add this record in **Cloudflare**:
 |---|---|---|---|
 | `NS` | `x` | `ns.yourdomain.com` | OFF (grey cloud) |
 
-This delegates `x.yourdomain.com` to your server, just like the other tunnel subdomains.
+This delegates `x.yourdomain.com` to your server, just like the other tunnel subdomains. Use the name the script shows if you have more than one Xray tunnel.
 
 ---
 
@@ -129,16 +137,16 @@ The Xray inbound listens on `127.0.0.1` (localhost) on the server. This is inten
 
 This is how the two apps work together:
 
-1. **SlipNet** creates a DNS tunnel between your phone and the server. On your phone, it opens a local SOCKS proxy on `127.0.0.1:1080`. On the server side, traffic exits the tunnel and arrives at localhost — where Xray is listening.
+1. **SlipNet** creates a DNS tunnel between your phone and the server. On your phone, it opens the local port `127.0.0.1:1081`. Everything sent to this port comes out at the Xray inbound on the server.
 
-2. **Nekobox** speaks the Xray protocol (VLESS/VMess/etc). You tell Nekobox to send its traffic through SlipNet's SOCKS proxy (`127.0.0.1:1080`). Nekobox thinks it's connecting to `127.0.0.1` on the server — and it is, because the tunnel makes server's localhost reachable from your phone.
+2. **Nekobox** speaks the Xray protocol (VLESS/VMess/etc). The link from the script tells it to connect to `127.0.0.1:1081`, so it reaches Xray through the tunnel.
 
 ```
 Your phone                          Your server
 ──────────                          ───────────
-Nekobox (vless://127.0.0.1:PORT)
+Nekobox (vless://...@127.0.0.1:1081)
     │
-    └──→ SlipNet SOCKS (127.0.0.1:1080)
+    └──→ SlipNet (127.0.0.1:1081)
               │
               └──→ DNS queries (port 53) ──→ DNSTT decodes
                                                   │
@@ -146,6 +154,8 @@ Nekobox (vless://127.0.0.1:PORT)
                                                             │
                                                             └──→ Internet
 ```
+
+> **Which port?** It is always the proxy port of the SlipNet profile + 1. The default profile port is 1080, so the link uses 1081. If you change the port in SlipNet, change it in Nekobox too.
 
 > **The vless:// link alone will NOT work** — without SlipNet, there is no tunnel, and `127.0.0.1` on the server is unreachable from your phone.
 
@@ -156,12 +166,7 @@ You need two apps:
 - **SlipNet** — creates the DNS tunnel ([download](https://github.com/anonvector/SlipNet/releases))
 - **Nekobox** or **v2rayNG** or any V2Ray client — speaks the Xray protocol through the tunnel
 
-Any client that supports **proxy chaining** works:
-
-| Platform | Apps |
-|---|---|
-| Android | Nekobox, v2rayNG, Hiddify, Clash Meta |
-| Desktop | Nekoray, v2rayN, Clash Verge |
+No proxy chain is needed. The client only has to support your protocol and let you exclude one app from the VPN.
 
 > **Note:** SlipNet is currently Android-only. iOS is not supported yet.
 
@@ -171,29 +176,15 @@ Open SlipNet and import the first link (`slipnet://...`). The tunnel profile is 
 
 ### Step 2: Enable Proxy Only Mode
 
-In SlipNet profile settings, enable **Proxy Only Mode**. This makes SlipNet act as a pure tunnel — it creates a local SOCKS proxy on `127.0.0.1:1080`.
+In SlipNet's settings, enable **Proxy Only Mode**. SlipNet then only opens its local ports and leaves the VPN to Nekobox.
 
 ### Step 3: Import protocol into Nekobox
 
-Open Nekobox (or v2rayNG) and import the second link. Proxy settings are configured automatically.
+Open Nekobox (or v2rayNG) and import the second link. It already points to `127.0.0.1:1081`; there is nothing else to set.
 
-### Step 4: Set up proxy chain
+### Step 4: Exclude SlipNet from Nekobox (prevent loops)
 
-In Nekobox, go to proxy settings and find **Outbound proxy** or **chain**:
-
-- **Type:** `SOCKS5`
-- **Address:** `127.0.0.1`
-- **Port:** `1080`
-
-This routes Nekobox traffic through SlipNet's DNS tunnel.
-
-### Step 5: Enable UDP over TCP
-
-In **both apps** (SlipNet and Nekobox), find and enable **UDP over TCP**. This improves connection stability.
-
-### Step 6: Bypass SlipNet from routing (prevent loops)
-
-In Nekobox, go to **Route settings** → **App routing**. Add **SlipNet** to the **bypass/direct** list.
+In Nekobox, open the per-app proxy settings and exclude **SlipNet** from the VPN.
 
 > **This step is critical.** Without it, Nekobox tries to route SlipNet's own DNS traffic through the tunnel, creating a loop. Nothing will work.
 
@@ -202,7 +193,7 @@ In Nekobox, go to **Route settings** → **App routing**. Add **SlipNet** to the
 1. **First** connect SlipNet
 2. **Then** turn on Nekobox
 
-The order matters — Nekobox depends on SlipNet's SOCKS proxy being active.
+The order matters — Nekobox needs the local port of SlipNet.
 
 ---
 
@@ -212,7 +203,7 @@ The order matters — Nekobox depends on SlipNet's SOCKS proxy being active.
 sudo bash dnstm-setup.sh --remove-tunnel xray1
 ```
 
-This removes the DNSTT tunnel and service override. The Xray inbound is **not automatically removed**:
+This removes the DNSTT tunnel and its settings. The Xray inbound is **not automatically removed**:
 
 - **Panel mode (3x-ui):** Delete the inbound from the web dashboard
 - **Headless mode:** Edit `/usr/local/etc/xray/config.json` manually
@@ -231,7 +222,10 @@ No. If not installed, the script offers to install it (full panel or headless).
 Not yet. SlipNet is currently Android-only. iOS support is planned.
 
 **Will my existing tunnels break?**
-No. This feature is completely separate. Slipstream, DNSTT, and NoizDNS tunnels are untouched.
+No. This feature is completely separate. Your other tunnels are untouched.
+
+**I set this up with an older version and the link did not work.**
+Links from versions before 1.5 used the wrong port. Update with `sudo bash dnstm-setup.sh --update`, then show the right links with `--status`.
 
 ---
 
@@ -274,7 +268,7 @@ Phone (SlipNet + Nekobox) / گوشی
   │                                 → Free internet / اینترنت آزاد
   │
   └── Nekobox       → Xray protocol (VLESS/SS/VMess/Trojan) / پروتکل Xray
-        └── chained through SlipNet / از طریق SlipNet زنجیره میشه
+        └── 127.0.0.1:1081 (SlipNet) / از طریق پورت محلی SlipNet
 ```
 
 <div dir="rtl">
@@ -324,7 +318,16 @@ sudo bash dnstm-setup.sh --add-xray
 
 یا از منوی مدیریت: `--manage` و بعد گزینه ۸
 
-**مرحله ۲:** اسکریپت خودش پنل 3x-ui رو پیدا می‌کنه. اگه پنل نداشته باشید دو گزینه میده: نصب پنل کامل با داشبورد وب، یا نصب سبک بدون داشبورد.
+**مرحله ۲:** اسکریپت خودش پنل 3x-ui رو پیدا می‌کنه. اگه پنل نداشته باشید دو گزینه میده: نصب پنل کامل با داشبورد وب، یا نصب سبک بدون داشبورد. پنل جدید فقط از خود سرور باز میشه. برای باز کردنش این دستور رو روی کامپیوتر خودتون اجرا کنید و بعد آدرسی که اسکریپت نشون میده رو باز کنید:
+
+</div>
+
+```bash
+ssh -L 2053:127.0.0.1:2053 root@<server IP>
+```
+
+<div dir="rtl">
+
 
 **مرحله ۳:** پروتکل مورد نظرتون رو انتخاب کنید:
 
@@ -335,7 +338,7 @@ sudo bash dnstm-setup.sh --add-xray
 | **VMess** | پروتکل V2Ray |
 | **Trojan** | شبیه ترافیک HTTPS |
 
-**مرحله ۴:** اسکریپت خودکار یه اینباند جدید روی `127.0.0.1` می‌سازه. این اینباند از اینترنت قابل دسترس نیست و فقط از داخل تانل DNS بهش می‌شه وصل شد. بعد یه تانل DNSTT برای ساب‌دامین `x` می‌سازه و وصلش می‌کنه به اینباند.
+**مرحله ۴:** اسکریپت خودکار یه اینباند جدید روی `127.0.0.1` می‌سازه. این اینباند از اینترنت قابل دسترس نیست و فقط از داخل تانل DNS بهش می‌شه وصل شد. بعد یه تانل DNSTT برای ساب‌دامین `x` (برای تانل‌های بعدی `x2`، `x3` و ...) می‌سازه و وصلش می‌کنه به اینباند.
 
 **مرحله ۵:** دوتا لینک بهتون نمایش داده میشه. لینک اول `slipnet://` برای تانل و لینک دوم لینک کلاینت بسته به پروتکل انتخابی (`vless://` یا `ss://` یا `vmess://` یا `trojan://`). هر دوتا رو کپی کنید.
 
@@ -355,18 +358,20 @@ sudo bash dnstm-setup.sh --add-xray
 
 دو تا اپ اینجوری با هم کار می‌کنن:
 
-**SlipNet** یه تانل DNS بین گوشی و سرور میسازه. توی گوشیتون یه پراکسی SOCKS محلی روی `127.0.0.1:1080` باز میکنه. سمت سرور، ترافیک از تانل خارج میشه و به localhost سرور میرسه — جایی که Xray گوش میده.
+**SlipNet** یه تانل DNS بین گوشی و سرور میسازه. توی گوشیتون پورت محلی `127.0.0.1:1081` رو باز میکنه. هر چی به این پورت فرستاده بشه، سمت سرور مستقیم به اینباند Xray میرسه.
 
-**Nekobox** پروتکل Xray (مثلاً VLESS) رو حرف میزنه. بهش میگید ترافیکش رو از پراکسی SlipNet (`127.0.0.1:1080`) رد کنه. Nekobox فکر میکنه داره به `127.0.0.1` سرور وصل میشه — و واقعاً هم همینه، چون تانل باعث میشه localhost سرور از گوشیتون قابل دسترسی باشه.
+**Nekobox** پروتکل Xray (مثلاً VLESS) رو حرف میزنه. لینکی که اسکریپت میده به `127.0.0.1:1081` وصل میشه، یعنی از داخل تانل SlipNet به Xray میرسه.
+
+**کدوم پورت؟** همیشه پورت پراکسی پروفایل SlipNet به اضافه ۱ هست. پیش‌فرض ۱۰۸۰ هست، پس لینک از ۱۰۸۱ استفاده می‌کنه. اگه پورت رو توی SlipNet عوض کردید، توی Nekobox هم عوض کنید.
 
 </div>
 
 ```
 گوشی شما                              سرور شما
 ──────────                            ───────────
-Nekobox (vless://127.0.0.1:PORT)
+Nekobox (vless://...@127.0.0.1:1081)
     │
-    └──→ SlipNet SOCKS (127.0.0.1:1080)
+    └──→ SlipNet (127.0.0.1:1081)
               │
               └──→ DNS queries (port 53) ──→ DNSTT decodes
                                                   │
@@ -386,26 +391,17 @@ Nekobox (vless://127.0.0.1:PORT)
 - **SlipNet** — تانل DNS رو میسازه ([دانلود](https://github.com/anonvector/SlipNet/releases))
 - **Nekobox** یا **v2rayNG** یا هر کلاینت V2Ray دیگه — پروتکل Xray رو از داخل تانل رد میکنه
 
-هر کلاینتی که **زنجیره پراکسی** (proxy chain) پشتیبانی کنه کار می‌کنه:
-
-| پلتفرم | اپ‌ها |
-|---|---|
-| Android | Nekobox, v2rayNG, Hiddify, Clash Meta |
-| Desktop | Nekoray, v2rayN, Clash Verge |
+نیازی به زنجیره پراکسی (proxy chain) نیست. فقط کافیه کلاینت پروتکل شما رو پشتیبانی کنه و بتونید یه اپ رو از VPN خارج کنید.
 
 **توجه:** SlipNet فعلاً فقط برای اندروید هست. پشتیبانی iOS هنوز اضافه نشده.
 
 **مرحله ۱:** اپ SlipNet رو باز کنید و لینک اول (`slipnet://`) رو وارد کنید. پروفایل تانل خودکار ساخته میشه.
 
-**مرحله ۲:** توی تنظیمات پروفایل SlipNet، حالت **Proxy Only Mode** رو فعال کنید. با این کار SlipNet فقط یه تانل میشه و یه پراکسی محلی روی `127.0.0.1:1080` ساخته میشه.
+**مرحله ۲:** توی تنظیمات SlipNet، حالت **Proxy Only Mode** رو فعال کنید. با این کار SlipNet فقط پورت‌های محلی رو باز می‌کنه و VPN رو به Nekobox می‌سپره.
 
-**مرحله ۳:** اپ Nekobox (یا v2rayNG) رو باز کنید و لینک دوم رو وارد کنید. تنظیمات پراکسی خودکار ساخته میشه.
+**مرحله ۳:** اپ Nekobox (یا v2rayNG) رو باز کنید و لینک دوم رو وارد کنید. آدرس `127.0.0.1:1081` توی لینک هست و تنظیم دیگه‌ای لازم نیست.
 
-**مرحله ۴:** توی Nekobox برید به تنظیمات پراکسی و قسمت **Outbound proxy** یا **chain** رو پیدا کنید. نوع رو بذارید SOCKS5 و آدرس رو `127.0.0.1` و پورت رو `1080`. این باعث میشه ترافیک Nekobox از داخل تانل SlipNet رد بشه.
-
-**مرحله ۵:** توی هر دو اپ (SlipNet و Nekobox) گزینه **UDP over TCP** رو فعال کنید. این کار پایداری اتصال رو بهتر می‌کنه.
-
-**مرحله ۶:** توی Nekobox برید به **Route settings** و بعد **App routing**. اپ SlipNet رو به لیست **بایپس** اضافه کنید. **این مرحله خیلی مهمه** — بدون این کار Nekobox سعی می‌کنه ترافیک خود SlipNet رو از تانل رد کنه و لوپ ایجاد میشه.
+**مرحله ۴:** توی Nekobox برید به تنظیمات پراکسی هر برنامه (per-app proxy) و **SlipNet** رو از VPN خارج کنید. **این مرحله خیلی مهمه** — بدون این کار Nekobox سعی می‌کنه ترافیک خود SlipNet رو از تانل رد کنه و لوپ ایجاد میشه.
 
 **اتصال:** اول SlipNet رو وصل کنید و بعد Nekobox رو روشن کنید. ترتیب مهمه.
 
@@ -434,6 +430,8 @@ sudo bash dnstm-setup.sh --remove-tunnel xray1
 **با iOS کار می‌کنه؟** فعلاً نه. SlipNet فقط برای اندروید هست. پشتیبانی iOS در برنامه هست.
 
 **تانل‌های قبلیم خراب میشه؟** نه. این قابلیت کاملاً جداست.
+
+**با نسخه قبلی ساختم و لینک کار نکرد.** لینک‌های نسخه‌های قبل از ۱.۵ پورت اشتباه داشتن. با `sudo bash dnstm-setup.sh --update` به‌روزرسانی کنید و لینک درست رو با `--status` بگیرید.
 
 ---
 
